@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+
+    <title>Spraywall AR Prototype</title>
+
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Arial, sans-serif;
+        background: #000;
+      }
+
+      #ar-container {
+        position: fixed;
+        inset: 0;
+      }
+
+      #header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 1000;
+        padding: 14px;
+        background: rgba(0, 0, 0, 0.8);
+        color: white;
+        text-align: center;
+      }
+
+      #status {
+        margin-top: 8px;
+        color: #ffcc00;
+        font-size: 14px;
+      }
+
+      #controls {
+        position: fixed;
+        bottom: 20px;
+        left: 0;
+        right: 0;
+        z-index: 1000;
+        text-align: center;
+      }
+
+      button,
+      .back {
+        display: inline-block;
+        padding: 12px 20px;
+        margin: 5px;
+        border: none;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #111111;
+        font-size: 16px;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      #legend {
+        margin: 10px auto;
+        padding: 10px;
+        width: fit-content;
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.8);
+        color: white;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="header">
+      <strong>Spraywall AR — Prototype v0.1</strong>
+      <div id="status">Ready to start</div>
+    </div>
+
+    <div id="controls">
+      <div id="legend">🟢 Start &nbsp; 🔵 Hand &nbsp; 🟡 Foot &nbsp; 🔴 Top</div>
+
+      <button id="startButton">Start AR</button>
+      <button id="stopButton" hidden>Stop AR</button>
+      <a class="back" href="./">Back</a>
+    </div>
+
+    <div id="ar-container">
+      <a-scene
+        embedded
+        mindar-image="
+        imageTargetSrc: ./ar/wall.mind;
+        autoStart: false;
+        maxTrack: 1;
+        uiLoading: no;
+        uiScanning: no;
+        uiError: no;
+      "
+        color-space="sRGB"
+        renderer="colorManagement: true; alpha: true"
+        vr-mode-ui="enabled: false"
+        device-orientation-permission-ui="enabled: false"
+      >
+        <a-camera position="0 0 0" look-controls="enabled: false"> </a-camera>
+
+        <a-entity id="wallTarget" mindar-image-target="targetIndex: 0"> </a-entity>
+      </a-scene>
+    </div>
+
+    <script>
+      // ========================================
+      // 1. Test climbing problem
+      // ========================================
+
+      const holds = [
+        { x: 0.25, y: 0.85, r: 0.025, t: 's' },
+        { x: 0.45, y: 0.8, r: 0.025, t: 's' },
+        { x: 0.3, y: 0.65, r: 0.025, t: 'h' },
+        { x: 0.55, y: 0.45, r: 0.025, t: 'h' },
+        { x: 0.4, y: 0.92, r: 0.02, t: 'f' },
+        { x: 0.65, y: 0.2, r: 0.025, t: 't' },
+      ];
+
+      const colors = {
+        s: '#00FF55',
+        h: '#00AAFF',
+        f: '#FFFF00',
+        t: '#FF3333',
+      };
+
+      // ========================================
+      // 2. Application elements
+      // ========================================
+
+      const scene = document.querySelector('a-scene');
+      const target = document.querySelector('#wallTarget');
+      const status = document.querySelector('#status');
+      const startButton = document.querySelector('#startButton');
+      const stopButton = document.querySelector('#stopButton');
+
+      let running = false;
+
+      function setStatus(message, color) {
+        status.textContent = message;
+        status.style.color = color;
+      }
+
+      // ========================================
+      // 3. Load reference image dimensions
+      // ========================================
+
+      function loadImageDimensions() {
+        return new Promise((resolve, reject) => {
+          const image = new Image();
+
+          image.onload = () => {
+            resolve({
+              width: image.naturalWidth,
+              height: image.naturalHeight,
+            });
+          };
+
+          image.onerror = reject;
+          image.src = './wall.jpg';
+        });
+      }
+
+      // ========================================
+      // 4. Generate AR hold markers
+      // ========================================
+
+      async function createHoldMarkers() {
+        const dimensions = await loadImageDimensions();
+
+        const aspect = dimensions.height / dimensions.width;
+
+        console.log('Wall dimensions:', dimensions);
+        console.log('Wall aspect ratio:', aspect);
+
+        target.replaceChildren();
+
+        holds.forEach((hold, index) => {
+          // Convert normalised image coordinates
+          // into MindAR target coordinates.
+
+          const x = hold.x - 0.5;
+          const y = (0.5 - hold.y) * aspect;
+          const z = 0.002;
+
+          const ring = document.createElement('a-ring');
+
+          ring.setAttribute('id', `hold-${index}`);
+
+          ring.setAttribute('position', `${x} ${y} ${z}`);
+
+          ring.setAttribute('radius-inner', hold.r * 0.82);
+
+          ring.setAttribute('radius-outer', hold.r);
+
+          ring.setAttribute(
+            'material',
+            `shader: flat;
+           color: ${colors[hold.t]};
+           opacity: 0.95;
+           transparent: true;
+           side: double`,
+          );
+
+          target.appendChild(ring);
+        });
+
+        console.log('Created', holds.length, 'AR markers');
+      }
+
+      // ========================================
+      // 5. Tracking events
+      // ========================================
+
+      target.addEventListener('targetFound', () => {
+        if (running) {
+          setStatus('Wall detected — tracking active', '#00FF55');
+        }
+      });
+
+      target.addEventListener('targetLost', () => {
+        if (running) {
+          setStatus('Wall lost — point camera at wall', '#FFCC00');
+        }
+      });
+
+      scene.addEventListener('arReady', () => {
+        if (running) {
+          setStatus('Scanning for climbing wall...', '#FFCC00');
+        }
+      });
+
+      scene.addEventListener('arError', () => {
+        running = false;
+        setStatus('AR or camera initialisation failed', '#FF3333');
+        startButton.disabled = false;
+        startButton.hidden = false;
+        stopButton.hidden = true;
+      });
+
+      // ========================================
+      // 6. Start AR
+      // ========================================
+
+      startButton.addEventListener('click', async () => {
+        startButton.disabled = true;
+
+        try {
+          if (!scene.hasLoaded) {
+            await new Promise((resolve) => {
+              scene.addEventListener('loaded', resolve, { once: true });
+            });
+          }
+
+          setStatus('Loading wall target...', '#FFCC00');
+
+          await createHoldMarkers();
+
+          const arSystem = scene.systems['mindar-image-system'];
+
+          running = true;
+
+          await arSystem.start();
+
+          startButton.hidden = true;
+          stopButton.hidden = false;
+        } catch (error) {
+          running = false;
+
+          console.error(error);
+
+          setStatus('Error: ' + error.message, '#FF3333');
+        } finally {
+          startButton.disabled = false;
+        }
+      });
+
+      // ========================================
+      // 7. Stop AR
+      // ========================================
+
+      stopButton.addEventListener('click', () => {
+        running = false;
+
+        const arSystem = scene.systems['mindar-image-system'];
+
+        arSystem.stop();
+
+        setStatus('AR stopped', '#FFFFFF');
+
+        startButton.hidden = false;
+        stopButton.hidden = true;
+      });
+
+      // ========================================
+      // 8. Camera cleanup
+      // ========================================
+
+      window.addEventListener('pagehide', () => {
+        if (running) {
+          scene.systems['mindar-image-system'].stop();
+        }
+      });
+    </script>
+  </body>
+</html>
