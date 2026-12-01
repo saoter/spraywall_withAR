@@ -7,9 +7,13 @@ import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const PORT = 4173;
-const server = spawn('npx', ['vite', 'preview', '--port', PORT, '--strictPort'], {
-  stdio: 'ignore',
-});
+const server = spawn(
+  process.execPath,
+  ['node_modules/vite/bin/vite.js', 'preview', '--port', '4173', '--strictPort'],
+  {
+    stdio: 'ignore',
+  },
+);
 const browser = await chromium.launch();
 try {
   for (let i = 0; ; i++) {
